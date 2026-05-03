@@ -1,6 +1,238 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from models import GameState, TECHNOLOGY_LEVELS, RESEARCH_AREAS
+from models import GameState, TECHNOLOGY_LEVELS, RESEARCH_AREAS, CHIP_TYPES, ChipType
+
+class ChipTypeSelectionDialog:
+    def __init__(self, parent, callback):
+        self.parent = parent
+        self.callback = callback
+        self.selected_chip = None
+        
+        self.dialog = tk.Toplevel(parent)
+        self.dialog.title("选择主攻芯片方向")
+        self.dialog.geometry("900x650")
+        self.dialog.resizable(False, False)
+        self.dialog.transient(parent)
+        self.dialog.grab_set()
+        
+        # 居中显示
+        self.dialog.update_idletasks()
+        x = (self.dialog.winfo_screenwidth() - self.dialog.winfo_reqwidth()) // 2
+        y = (self.dialog.winfo_screenheight() - self.dialog.winfo_reqheight()) // 2
+        self.dialog.geometry(f"+{x}+{y}")
+        
+        self.colors = {
+            'bg': '#f5f5f5',
+            'card_bg': '#ffffff',
+            'text': '#333333',
+            'accent': '#1976D2',
+            'theory': '#7B1FA2',
+            'practical': '#0288D1',
+            'industry': '#388E3C',
+            'selected': '#E3F2FD',
+        }
+        
+        self.create_widgets()
+    
+    def create_widgets(self):
+        # 标题
+        header_frame = tk.Frame(self.dialog, bg=self.colors['bg'])
+        header_frame.pack(fill=tk.X, padx=20, pady=15)
+        
+        title_label = tk.Label(header_frame, text="🎯 选择你的主攻芯片方向", 
+                               font=('Microsoft YaHei UI', 16, 'bold'), 
+                               bg=self.colors['bg'], fg=self.colors['accent'])
+        title_label.pack()
+        
+        subtitle_label = tk.Label(header_frame, 
+                                  text="每种芯片有不同的起始优势、发展偏向和特殊能力",
+                                  font=('Microsoft YaHei UI', 10),
+                                  bg=self.colors['bg'], fg=self.colors['text'])
+        subtitle_label.pack(pady=(5, 0))
+        
+        # 芯片类型选择区 - 使用Canvas + Frame实现滚动
+        canvas_frame = tk.Frame(self.dialog, bg=self.colors['bg'])
+        canvas_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
+        
+        canvas = tk.Canvas(canvas_frame, bg=self.colors['bg'], highlightthickness=0)
+        scrollbar = ttk.Scrollbar(canvas_frame, orient=tk.VERTICAL, command=canvas.yview)
+        
+        self.scrollable_frame = tk.Frame(canvas, bg=self.colors['bg'])
+        self.scrollable_frame.bind(
+            "<Configure>",
+            lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
+        )
+        
+        canvas.create_window((0, 0), window=self.scrollable_frame, anchor="nw", width=860)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        
+        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        
+        # 创建芯片卡片
+        self.chip_frames = {}
+        for i, chip in enumerate(CHIP_TYPES):
+            row = i // 2
+            col = i % 2
+            self.create_chip_card(chip, row, col)
+        
+        # 底部按钮区
+        bottom_frame = tk.Frame(self.dialog, bg=self.colors['bg'])
+        bottom_frame.pack(fill=tk.X, padx=20, pady=15)
+        
+        self.confirm_btn = tk.Button(bottom_frame, text="确认选择", 
+                                      font=('Microsoft YaHei UI', 12, 'bold'),
+                                      bg=self.colors['accent'], fg='white',
+                                      padx=30, pady=10,
+                                      command=self.confirm_selection,
+                                      state=tk.DISABLED)
+        self.confirm_btn.pack(side=tk.RIGHT)
+        
+        hint_label = tk.Label(bottom_frame, 
+                              text="提示：点击卡片选择芯片类型，不同芯片有不同的游戏体验",
+                              font=('Microsoft YaHei UI', 9),
+                              bg=self.colors['bg'], fg='#666666')
+        hint_label.pack(side=tk.LEFT)
+        
+        # 鼠标滚轮支持
+        canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-1*(e.delta/120)), "units"))
+    
+    def create_chip_card(self, chip: ChipType, row: int, col: int):
+        # 确定颜色
+        if chip.theory_bias > 1.0:
+            bias_color = self.colors['theory']
+            bias_text = "偏理论"
+        elif chip.practical_bias > 1.0:
+            bias_color = self.colors['practical']
+            bias_text = "偏实践"
+        elif chip.industry_bias > 1.0:
+            bias_color = self.colors['industry']
+            bias_text = "偏产业"
+        else:
+            bias_color = self.colors['accent']
+            bias_text = "均衡型"
+        
+        # 难度颜色
+        difficulty_colors = {
+            "简单": "#4CAF50",
+            "中等": "#FF9800",
+            "较难": "#FF5722",
+            "困难": "#E91E63",
+        }
+        diff_color = difficulty_colors.get(chip.difficulty, self.colors['text'])
+        
+        card_frame = tk.Frame(self.scrollable_frame, bg=self.colors['card_bg'], 
+                              relief=tk.RAISED, bd=2, padx=10, pady=10)
+        card_frame.grid(row=row, column=col, padx=10, pady=8, sticky="nsew")
+        
+        # 配置grid权重
+        self.scrollable_frame.grid_columnconfigure(col, weight=1)
+        
+        # 标题区
+        header = tk.Frame(card_frame, bg=self.colors['card_bg'])
+        header.pack(fill=tk.X)
+        
+        icon_label = tk.Label(header, text=chip.icon, font=('Segoe UI Emoji', 24),
+                              bg=self.colors['card_bg'])
+        icon_label.pack(side=tk.LEFT)
+        
+        name_frame = tk.Frame(header, bg=self.colors['card_bg'])
+        name_frame.pack(side=tk.LEFT, padx=10)
+        
+        name_label = tk.Label(name_frame, text=chip.name, 
+                              font=('Microsoft YaHei UI', 12, 'bold'),
+                              bg=self.colors['card_bg'], fg=self.colors['text'])
+        name_label.pack(anchor='w')
+        
+        tags_frame = tk.Frame(name_frame, bg=self.colors['card_bg'])
+        tags_frame.pack(anchor='w', pady=(2, 0))
+        
+        bias_tag = tk.Label(tags_frame, text=bias_text, 
+                           font=('Microsoft YaHei UI', 8),
+                           bg=bias_color, fg='white', padx=6, pady=1)
+        bias_tag.pack(side=tk.LEFT, padx=(0, 5))
+        
+        diff_tag = tk.Label(tags_frame, text=f"难度: {chip.difficulty}",
+                           font=('Microsoft YaHei UI', 8),
+                           bg=diff_color, fg='white', padx=6, pady=1)
+        diff_tag.pack(side=tk.LEFT)
+        
+        # 描述
+        desc_label = tk.Label(card_frame, text=chip.description,
+                             font=('Microsoft YaHei UI', 9),
+                             bg=self.colors['card_bg'], fg=self.colors['text'],
+                             wraplength=380, justify=tk.LEFT)
+        desc_label.pack(fill=tk.X, pady=(8, 5))
+        
+        # 应用领域
+        app_label = tk.Label(card_frame, text=f"📌 应用领域: {', '.join(chip.application_areas)}",
+                            font=('Microsoft YaHei UI', 8),
+                            bg=self.colors['card_bg'], fg='#666666')
+        app_label.pack(anchor='w')
+        
+        # 起始加成
+        bonus_text = []
+        if chip.starting_bonus.get("theory", 0) > 0:
+            bonus_text.append(f"理论+{chip.starting_bonus['theory']}")
+        elif chip.starting_bonus.get("theory", 0) < 0:
+            bonus_text.append(f"理论{chip.starting_bonus['theory']}")
+        if chip.starting_bonus.get("practical", 0) > 0:
+            bonus_text.append(f"实践+{chip.starting_bonus['practical']}")
+        if chip.starting_bonus.get("industry", 0) > 0:
+            bonus_text.append(f"产业+{chip.starting_bonus['industry']}")
+        
+        if bonus_text:
+            bonus_label = tk.Label(card_frame, text=f"✨ 起始加成: {', '.join(bonus_text)}",
+                                  font=('Microsoft YaHei UI', 8),
+                                  bg=self.colors['card_bg'], fg=self.colors['accent'])
+            bonus_label.pack(anchor='w', pady=(3, 0))
+        
+        # 特殊能力
+        ability_frame = tk.Frame(card_frame, bg='#FFF3E0', relief=tk.SUNKEN, bd=1)
+        ability_frame.pack(fill=tk.X, pady=(8, 0))
+        
+        ability_label = tk.Label(ability_frame, text=f"⭐ 特殊能力: {chip.special_ability}",
+                                font=('Microsoft YaHei UI', 9),
+                                bg='#FFF3E0', fg='#E65100',
+                                wraplength=380, justify=tk.LEFT)
+        ability_label.pack(padx=8, pady=6)
+        
+        # 绑定点击事件
+        card_frame.bind("<Button-1>", lambda e, c=chip: self.select_chip(c, card_frame))
+        for widget in card_frame.winfo_children():
+            widget.bind("<Button-1>", lambda e, c=chip, cf=card_frame: self.select_chip(c, cf))
+            for sub_widget in widget.winfo_children():
+                sub_widget.bind("<Button-1>", lambda e, c=chip, cf=card_frame: self.select_chip(c, cf))
+        
+        self.chip_frames[chip.id] = card_frame
+    
+    def select_chip(self, chip: ChipType, frame: tk.Frame):
+        # 重置所有卡片样式
+        for chip_id, card_frame in self.chip_frames.items():
+            card_frame.config(bg=self.colors['card_bg'], relief=tk.RAISED)
+            for widget in card_frame.winfo_children():
+                widget.config(bg=self.colors['card_bg'])
+        
+        # 设置选中样式
+        frame.config(bg=self.colors['selected'], relief=tk.SUNKEN)
+        for widget in frame.winfo_children():
+            if widget.winfo_class() != 'Frame':
+                widget.config(bg=self.colors['selected'])
+            else:
+                # 检查是否是特殊能力的Frame
+                if widget.cget('bg') == '#FFF3E0':
+                    pass  # 保持特殊颜色
+                else:
+                    widget.config(bg=self.colors['selected'])
+        
+        self.selected_chip = chip
+        self.confirm_btn.config(state=tk.NORMAL)
+    
+    def confirm_selection(self):
+        if self.selected_chip:
+            self.callback(self.selected_chip)
+            self.dialog.destroy()
+
 
 class ChipSimulatorApp:
     def __init__(self, root):
@@ -30,23 +262,35 @@ class ChipSimulatorApp:
         # 配置样式
         self.setup_styles()
         
-        # 创建界面
+        # 创建菜单
         self.create_menu()
-        self.create_main_layout()
         
-        # 初始刷新
+        # 先显示芯片选择对话框，或者直接创建主界面
+        # 如果游戏状态没有选择芯片，先显示选择对话框
+        if not self.game.chip_type_selected:
+            # 延迟显示选择对话框
+            self.root.after(100, self.show_chip_selection)
+        else:
+            self.create_main_layout()
+            self.refresh_display()
+    
+    def show_chip_selection(self):
+        ChipTypeSelectionDialog(self.root, self.on_chip_selected)
+    
+    def on_chip_selected(self, chip_type: ChipType):
+        self.game.select_chip_type(chip_type)
+        self.create_main_layout()
         self.refresh_display()
     
     def setup_styles(self):
         style = ttk.Style()
         style.theme_use('clam')
         
-        # 配置样式
-        style.configure('Title.TLabel', font=('Microsoft YaHei UI', 14, 'bold'), foreground=self.colors['accent'])
-        style.configure('Header.TLabel', font=('Microsoft YaHei UI', 11, 'bold'), foreground=self.colors['text'])
-        style.configure('Value.TLabel', font=('Microsoft YaHei UI', 16, 'bold'), foreground=self.colors['accent'])
-        style.configure('Stat.TLabel', font=('Microsoft YaHei UI', 10), foreground=self.colors['text'])
-        style.configure('Log.TLabel', font=('Consolas', 9), foreground=self.colors['text'])
+        # 配置ttk组件样式，确保背景色统一
+        style.configure('.', background=self.colors['bg'])
+        style.configure('TFrame', background=self.colors['bg'])
+        style.configure('TLabel', background=self.colors['bg'], foreground=self.colors['text'])
+        style.configure('TButton', padding=6)
         
         # 进度条样式
         style.configure('Theory.Horizontal.TProgressbar', 
@@ -58,14 +302,8 @@ class ChipSimulatorApp:
         style.configure('Tech.Horizontal.TProgressbar', 
                         troughcolor='#e0e0e0', background=self.colors['tech'])
         
-        # 按钮样式
-        style.configure('Action.TButton', font=('Microsoft YaHei UI', 10), padding=10)
-        style.configure('Success.TButton', font=('Microsoft YaHei UI', 10, 'bold'), 
-                       background=self.colors['success'], foreground='white')
-        style.configure('Warning.TButton', font=('Microsoft YaHei UI', 10, 'bold'),
-                       background=self.colors['warning'], foreground='white')
-        style.configure('Info.TButton', font=('Microsoft YaHei UI', 10, 'bold'),
-                       background=self.colors['accent'], foreground='white')
+        # 配置Scale样式
+        style.configure('Horizontal.TScale', background=self.colors['card_bg'])
     
     def create_menu(self):
         menubar = tk.Menu(self.root)
@@ -100,6 +338,9 @@ class ChipSimulatorApp:
         left_frame = tk.Frame(content_frame, bg=self.colors['bg'])
         left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 5))
         
+        # 芯片类型信息区
+        self.create_chip_info_panel(left_frame)
+        
         # 核心指标区
         self.create_core_metrics_panel(left_frame)
         
@@ -125,6 +366,57 @@ class ChipSimulatorApp:
         # 底部状态栏
         self.create_bottom_status(main_frame)
     
+    def create_chip_info_panel(self, parent):
+        if not self.game.chip_type:
+            return
+        
+        chip = self.game.chip_type
+        
+        frame = tk.LabelFrame(parent, text="当前主攻方向", bg=self.colors['card_bg'],
+                              font=('Microsoft YaHei UI', 10, 'bold'), fg=self.colors['accent'])
+        frame.pack(fill=tk.X, pady=(0, 10))
+        
+        # 标题
+        header_frame = tk.Frame(frame, bg=self.colors['card_bg'])
+        header_frame.pack(fill=tk.X, padx=15, pady=10)
+        
+        icon_label = tk.Label(header_frame, text=chip.icon, font=('Segoe UI Emoji', 28),
+                              bg=self.colors['card_bg'])
+        icon_label.pack(side=tk.LEFT)
+        
+        info_frame = tk.Frame(header_frame, bg=self.colors['card_bg'])
+        info_frame.pack(side=tk.LEFT, padx=15)
+        
+        name_label = tk.Label(info_frame, text=chip.name,
+                              font=('Microsoft YaHei UI', 13, 'bold'),
+                              bg=self.colors['card_bg'], fg=self.colors['text'])
+        name_label.pack(anchor='w')
+        
+        desc_label = tk.Label(info_frame, text=chip.description,
+                              font=('Microsoft YaHei UI', 9),
+                              bg=self.colors['card_bg'], fg='#666666')
+        desc_label.pack(anchor='w')
+        
+        # 应用领域
+        app_frame = tk.Frame(frame, bg=self.colors['card_bg'])
+        app_frame.pack(fill=tk.X, padx=15, pady=(0, 5))
+        
+        app_text = f"📌 应用领域: {', '.join(chip.application_areas)}"
+        app_label = tk.Label(app_frame, text=app_text,
+                            font=('Microsoft YaHei UI', 9),
+                            bg=self.colors['card_bg'], fg='#666666')
+        app_label.pack(anchor='w')
+        
+        # 特殊能力
+        ability_frame = tk.Frame(frame, bg='#FFF3E0')
+        ability_frame.pack(fill=tk.X, padx=15, pady=(0, 10))
+        
+        ability_text = f"⭐ 特殊能力: {chip.special_ability}"
+        ability_label = tk.Label(ability_frame, text=ability_text,
+                                font=('Microsoft YaHei UI', 9, 'bold'),
+                                bg='#FFF3E0', fg='#E65100')
+        ability_label.pack(padx=10, pady=6)
+    
     def create_status_bar(self, parent):
         status_frame = tk.Frame(parent, bg=self.colors['card_bg'], relief=tk.RAISED, bd=1)
         status_frame.pack(fill=tk.X, pady=(0, 10))
@@ -132,45 +424,64 @@ class ChipSimulatorApp:
         # 年份
         year_frame = tk.Frame(status_frame, bg=self.colors['card_bg'])
         year_frame.pack(side=tk.LEFT, padx=20, pady=15)
-        ttk.Label(year_frame, text="年份", style='Stat.TLabel').pack()
-        self.year_label = ttk.Label(year_frame, text="2000", style='Value.TLabel')
+        tk.Label(year_frame, text="年份", font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['text']).pack()
+        self.year_label = tk.Label(year_frame, text="2000", 
+                                   font=('Microsoft YaHei UI', 16, 'bold'),
+                                   bg=self.colors['card_bg'], fg=self.colors['accent'])
         self.year_label.pack()
         
         # 分隔线
-        ttk.Separator(status_frame, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
+        sep1 = tk.Frame(status_frame, bg='#e0e0e0', width=1)
+        sep1.pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
         
         # 资金
         funding_frame = tk.Frame(status_frame, bg=self.colors['card_bg'])
         funding_frame.pack(side=tk.LEFT, padx=20, pady=15)
-        ttk.Label(funding_frame, text="资金 (百万美元)", style='Stat.TLabel').pack()
-        self.funding_label = ttk.Label(funding_frame, text="$100.0M", style='Value.TLabel')
+        tk.Label(funding_frame, text="资金 (百万美元)", font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['text']).pack()
+        self.funding_label = tk.Label(funding_frame, text="$100.0M", 
+                                      font=('Microsoft YaHei UI', 16, 'bold'),
+                                      bg=self.colors['card_bg'], fg=self.colors['accent'])
         self.funding_label.pack()
         
-        ttk.Separator(status_frame, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
+        sep2 = tk.Frame(status_frame, bg='#e0e0e0', width=1)
+        sep2.pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
         
         # 声誉
         reputation_frame = tk.Frame(status_frame, bg=self.colors['card_bg'])
         reputation_frame.pack(side=tk.LEFT, padx=20, pady=15)
-        ttk.Label(reputation_frame, text="声誉", style='Stat.TLabel').pack()
-        self.reputation_label = ttk.Label(reputation_frame, text="50/100", style='Value.TLabel')
+        tk.Label(reputation_frame, text="声誉", font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['text']).pack()
+        self.reputation_label = tk.Label(reputation_frame, text="50/100", 
+                                         font=('Microsoft YaHei UI', 16, 'bold'),
+                                         bg=self.colors['card_bg'], fg=self.colors['accent'])
         self.reputation_label.pack()
         
-        ttk.Separator(status_frame, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
+        sep3 = tk.Frame(status_frame, bg='#e0e0e0', width=1)
+        sep3.pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
         
         # 当前工艺节点
         tech_frame = tk.Frame(status_frame, bg=self.colors['card_bg'])
         tech_frame.pack(side=tk.LEFT, padx=20, pady=15)
-        ttk.Label(tech_frame, text="当前工艺", style='Stat.TLabel').pack()
-        self.tech_label = ttk.Label(tech_frame, text="180nm", style='Value.TLabel')
+        tk.Label(tech_frame, text="当前工艺", font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['text']).pack()
+        self.tech_label = tk.Label(tech_frame, text="180nm", 
+                                   font=('Microsoft YaHei UI', 16, 'bold'),
+                                   bg=self.colors['card_bg'], fg=self.colors['accent'])
         self.tech_label.pack()
         
-        ttk.Separator(status_frame, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
+        sep4 = tk.Frame(status_frame, bg='#e0e0e0', width=1)
+        sep4.pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=10)
         
         # 流片良率
         yield_frame = tk.Frame(status_frame, bg=self.colors['card_bg'])
         yield_frame.pack(side=tk.LEFT, padx=20, pady=15)
-        ttk.Label(yield_frame, text="预计良率", style='Stat.TLabel').pack()
-        self.yield_label = ttk.Label(yield_frame, text="85%", style='Value.TLabel')
+        tk.Label(yield_frame, text="预计良率", font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['text']).pack()
+        self.yield_label = tk.Label(yield_frame, text="85%", 
+                                   font=('Microsoft YaHei UI', 16, 'bold'),
+                                   bg=self.colors['card_bg'], fg=self.colors['accent'])
         self.yield_label.pack()
     
     def create_core_metrics_panel(self, parent):
@@ -181,9 +492,12 @@ class ChipSimulatorApp:
         # 理论水平
         theory_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         theory_frame.pack(fill=tk.X, padx=15, pady=10)
-        ttk.Label(theory_frame, text="📚 底层理论突破", foreground=self.colors['theory'],
-                 font=('Microsoft YaHei UI', 10, 'bold')).pack(side=tk.LEFT)
-        self.theory_value = ttk.Label(theory_frame, text="30/100", style='Stat.TLabel')
+        tk.Label(theory_frame, text="📚 底层理论突破", 
+                font=('Microsoft YaHei UI', 10, 'bold'),
+                bg=self.colors['card_bg'], fg=self.colors['theory']).pack(side=tk.LEFT)
+        self.theory_value = tk.Label(theory_frame, text="30/100", 
+                                     font=('Microsoft YaHei UI', 9),
+                                     bg=self.colors['card_bg'], fg=self.colors['text'])
         self.theory_value.pack(side=tk.RIGHT)
         
         self.theory_progress = ttk.Progressbar(frame, length=300, mode='determinate', 
@@ -194,9 +508,12 @@ class ChipSimulatorApp:
         # 实践水平
         practical_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         practical_frame.pack(fill=tk.X, padx=15, pady=10)
-        ttk.Label(practical_frame, text="🔬 流片成功率", foreground=self.colors['practical'],
-                 font=('Microsoft YaHei UI', 10, 'bold')).pack(side=tk.LEFT)
-        self.practical_value = ttk.Label(practical_frame, text="30/100", style='Stat.TLabel')
+        tk.Label(practical_frame, text="🔬 流片成功率", 
+                font=('Microsoft YaHei UI', 10, 'bold'),
+                bg=self.colors['card_bg'], fg=self.colors['practical']).pack(side=tk.LEFT)
+        self.practical_value = tk.Label(practical_frame, text="30/100", 
+                                        font=('Microsoft YaHei UI', 9),
+                                        bg=self.colors['card_bg'], fg=self.colors['text'])
         self.practical_value.pack(side=tk.RIGHT)
         
         self.practical_progress = ttk.Progressbar(frame, length=300, mode='determinate',
@@ -207,9 +524,12 @@ class ChipSimulatorApp:
         # 产学研转化
         industry_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         industry_frame.pack(fill=tk.X, padx=15, pady=10)
-        ttk.Label(industry_frame, text="🤝 产学研转化", foreground=self.colors['industry'],
-                 font=('Microsoft YaHei UI', 10, 'bold')).pack(side=tk.LEFT)
-        self.industry_value = ttk.Label(industry_frame, text="30/100", style='Stat.TLabel')
+        tk.Label(industry_frame, text="🤝 产学研转化", 
+                font=('Microsoft YaHei UI', 10, 'bold'),
+                bg=self.colors['card_bg'], fg=self.colors['industry']).pack(side=tk.LEFT)
+        self.industry_value = tk.Label(industry_frame, text="30/100", 
+                                       font=('Microsoft YaHei UI', 9),
+                                       bg=self.colors['card_bg'], fg=self.colors['text'])
         self.industry_value.pack(side=tk.RIGHT)
         
         self.industry_progress = ttk.Progressbar(frame, length=300, mode='determinate',
@@ -239,15 +559,23 @@ class ChipSimulatorApp:
         next_tech_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         next_tech_frame.pack(fill=tk.X, padx=15, pady=10)
         
-        ttk.Label(next_tech_frame, text="下一代技术:", style='Stat.TLabel').pack(side=tk.LEFT)
-        self.next_tech_label = ttk.Label(next_tech_frame, text="130nm (需要$8.0M)", style='Stat.TLabel')
+        tk.Label(next_tech_frame, text="下一代技术:", 
+                font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['text']).pack(side=tk.LEFT)
+        self.next_tech_label = tk.Label(next_tech_frame, text="130nm (需要$8.0M)", 
+                                        font=('Microsoft YaHei UI', 9),
+                                        bg=self.colors['card_bg'], fg=self.colors['text'])
         self.next_tech_label.pack(side=tk.LEFT, padx=10)
         
         # 技术进度条
         tech_progress_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         tech_progress_frame.pack(fill=tk.X, padx=15, pady=10)
-        ttk.Label(tech_progress_frame, text="技术积累进度:", style='Stat.TLabel').pack(side=tk.LEFT)
-        self.tech_progress_value = ttk.Label(tech_progress_frame, text="0%", style='Stat.TLabel')
+        tk.Label(tech_progress_frame, text="技术积累进度:", 
+                font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['text']).pack(side=tk.LEFT)
+        self.tech_progress_value = tk.Label(tech_progress_frame, text="0%", 
+                                            font=('Microsoft YaHei UI', 9),
+                                            bg=self.colors['card_bg'], fg=self.colors['text'])
         self.tech_progress_value.pack(side=tk.RIGHT)
         
         self.tech_progress_bar = ttk.Progressbar(frame, length=300, mode='determinate',
@@ -277,8 +605,12 @@ class ChipSimulatorApp:
             label_frame = tk.Frame(area_frame, bg=self.colors['card_bg'])
             label_frame.pack(fill=tk.X)
             
-            ttk.Label(label_frame, text=f"🔬 {area.name}", style='Stat.TLabel').pack(side=tk.LEFT)
-            value_label = ttk.Label(label_frame, text="0%", style='Stat.TLabel')
+            tk.Label(label_frame, text=f"🔬 {area.name}", 
+                    font=('Microsoft YaHei UI', 9),
+                    bg=self.colors['card_bg'], fg=self.colors['text']).pack(side=tk.LEFT)
+            value_label = tk.Label(label_frame, text="0%", 
+                                   font=('Microsoft YaHei UI', 9),
+                                   bg=self.colors['card_bg'], fg=self.colors['text'])
             value_label.pack(side=tk.RIGHT)
             
             progress_bar = ttk.Progressbar(area_frame, length=150, mode='determinate')
@@ -297,49 +629,68 @@ class ChipSimulatorApp:
         # 理论研究滑块
         theory_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         theory_frame.pack(fill=tk.X, padx=15, pady=8)
-        ttk.Label(theory_frame, text="📚 理论研究:", foreground=self.colors['theory']).pack(side=tk.LEFT)
+        tk.Label(theory_frame, text="📚 理论研究:", 
+                font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['theory']).pack(side=tk.LEFT)
         
         self.theory_slider_var = tk.IntVar(value=30)
         self.theory_slider = ttk.Scale(theory_frame, from_=0, to=100, variable=self.theory_slider_var,
                                         orient=tk.HORIZONTAL, command=self.on_slider_change)
         self.theory_slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
-        self.theory_slider_label = ttk.Label(theory_frame, text="30%", width=5)
+        self.theory_slider_label = tk.Label(theory_frame, text="30%", width=5,
+                                            font=('Microsoft YaHei UI', 9),
+                                            bg=self.colors['card_bg'], fg=self.colors['text'])
         self.theory_slider_label.pack(side=tk.RIGHT)
         
         # 实践研发滑块
         practical_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         practical_frame.pack(fill=tk.X, padx=15, pady=8)
-        ttk.Label(practical_frame, text="🔬 实践研发:", foreground=self.colors['practical']).pack(side=tk.LEFT)
+        tk.Label(practical_frame, text="🔬 实践研发:", 
+                font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['practical']).pack(side=tk.LEFT)
         
         self.practical_slider_var = tk.IntVar(value=40)
         self.practical_slider = ttk.Scale(practical_frame, from_=0, to=100, variable=self.practical_slider_var,
                                           orient=tk.HORIZONTAL, command=self.on_slider_change)
         self.practical_slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
-        self.practical_slider_label = ttk.Label(practical_frame, text="40%", width=5)
+        self.practical_slider_label = tk.Label(practical_frame, text="40%", width=5,
+                                               font=('Microsoft YaHei UI', 9),
+                                               bg=self.colors['card_bg'], fg=self.colors['text'])
         self.practical_slider_label.pack(side=tk.RIGHT)
         
         # 产学研转化滑块
         industry_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         industry_frame.pack(fill=tk.X, padx=15, pady=8)
-        ttk.Label(industry_frame, text="🤝 产学研转化:", foreground=self.colors['industry']).pack(side=tk.LEFT)
+        tk.Label(industry_frame, text="🤝 产学研转化:", 
+                font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['industry']).pack(side=tk.LEFT)
         
         self.industry_slider_var = tk.IntVar(value=30)
         self.industry_slider = ttk.Scale(industry_frame, from_=0, to=100, variable=self.industry_slider_var,
                                          orient=tk.HORIZONTAL, command=self.on_slider_change)
         self.industry_slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=10)
-        self.industry_slider_label = ttk.Label(industry_frame, text="30%", width=5)
+        self.industry_slider_label = tk.Label(industry_frame, text="30%", width=5,
+                                              font=('Microsoft YaHei UI', 9),
+                                              bg=self.colors['card_bg'], fg=self.colors['text'])
         self.industry_slider_label.pack(side=tk.RIGHT)
         
         # 分配总计和应用按钮
         allocation_control_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         allocation_control_frame.pack(fill=tk.X, padx=15, pady=10)
         
-        ttk.Label(allocation_control_frame, text="总计:", style='Stat.TLabel').pack(side=tk.LEFT)
-        self.allocation_total_label = ttk.Label(allocation_control_frame, text="100%", style='Value.TLabel')
+        tk.Label(allocation_control_frame, text="总计:", 
+                font=('Microsoft YaHei UI', 9),
+                bg=self.colors['card_bg'], fg=self.colors['text']).pack(side=tk.LEFT)
+        self.allocation_total_label = tk.Label(allocation_control_frame, text="100%", 
+                                               font=('Microsoft YaHei UI', 12, 'bold'),
+                                               bg=self.colors['card_bg'], fg=self.colors['success'])
         self.allocation_total_label.pack(side=tk.LEFT, padx=5)
         
-        self.apply_allocation_btn = ttk.Button(allocation_control_frame, text="应用分配", 
-                                                command=self.apply_allocation, style='Action.TButton')
+        self.apply_allocation_btn = tk.Button(allocation_control_frame, text="应用分配", 
+                                              font=('Microsoft YaHei UI', 9),
+                                              bg=self.colors['accent'], fg='white',
+                                              padx=15, pady=5,
+                                              command=self.apply_allocation)
         self.apply_allocation_btn.pack(side=tk.RIGHT)
     
     def on_slider_change(self, *args):
@@ -356,9 +707,9 @@ class ChipSimulatorApp:
         
         # 根据总数改变颜色
         if total == 100:
-            self.allocation_total_label.config(foreground=self.colors['success'])
+            self.allocation_total_label.config(fg=self.colors['success'])
         else:
-            self.allocation_total_label.config(foreground=self.colors['danger'])
+            self.allocation_total_label.config(fg=self.colors['danger'])
     
     def apply_allocation(self):
         theory = self.theory_slider_var.get()
@@ -382,25 +733,37 @@ class ChipSimulatorApp:
         button_frame.pack(fill=tk.X, padx=15, pady=15)
         
         # 下一年按钮
-        self.next_year_btn = ttk.Button(button_frame, text="⏩ 下一年", 
-                                        command=self.next_year, style='Info.TButton', width=15)
+        self.next_year_btn = tk.Button(button_frame, text="⏩ 下一年", 
+                                       font=('Microsoft YaHei UI', 10, 'bold'),
+                                       bg=self.colors['accent'], fg='white',
+                                       padx=20, pady=8,
+                                       command=self.next_year)
         self.next_year_btn.pack(side=tk.LEFT, padx=5)
         
         # 流片按钮
-        self.tape_out_btn = ttk.Button(button_frame, text="💎 流片", 
-                                        command=self.do_tape_out, style='Warning.TButton', width=15)
+        self.tape_out_btn = tk.Button(button_frame, text="💎 流片", 
+                                      font=('Microsoft YaHei UI', 10, 'bold'),
+                                      bg=self.colors['warning'], fg='white',
+                                      padx=20, pady=8,
+                                      command=self.do_tape_out)
         self.tape_out_btn.pack(side=tk.LEFT, padx=5)
         
         # 升级技术按钮
-        self.upgrade_tech_btn = ttk.Button(button_frame, text="🚀 升级技术", 
-                                            command=self.do_upgrade_tech, style='Success.TButton', width=15)
+        self.upgrade_tech_btn = tk.Button(button_frame, text="🚀 升级技术", 
+                                          font=('Microsoft YaHei UI', 10, 'bold'),
+                                          bg=self.colors['success'], fg='white',
+                                          padx=20, pady=8,
+                                          command=self.do_upgrade_tech)
         self.upgrade_tech_btn.pack(side=tk.LEFT, padx=5)
         
         # 提示标签
         hint_frame = tk.Frame(frame, bg=self.colors['card_bg'])
         hint_frame.pack(fill=tk.X, padx=15, pady=(0, 10))
-        self.hint_label = ttk.Label(hint_frame, text="提示：平衡理论、实践和产学研转化，避免走向极端！", 
-                                    style='Stat.TLabel', wraplength=400)
+        self.hint_label = tk.Label(hint_frame, 
+                                   text="提示：平衡理论、实践和产学研转化，避免走向极端！",
+                                   font=('Microsoft YaHei UI', 9),
+                                   bg=self.colors['card_bg'], fg='#666666',
+                                   wraplength=400)
         self.hint_label.pack(side=tk.LEFT)
     
     def create_log_panel(self, parent):
@@ -432,11 +795,15 @@ class ChipSimulatorApp:
             f"技术突破: {self.game.stats['tech_breakthroughs']} | "
             f"产业合作: {self.game.stats['industry_partners']}"
         )
-        self.stats_label = ttk.Label(frame, text=stats_text, style='Stat.TLabel')
+        self.stats_label = tk.Label(frame, text=stats_text, 
+                                    font=('Microsoft YaHei UI', 9),
+                                    bg=self.colors['card_bg'], fg=self.colors['text'])
         self.stats_label.pack(side=tk.LEFT, padx=10, pady=5)
         
         # 游戏状态
-        self.game_status_label = ttk.Label(frame, text="游戏进行中...", style='Stat.TLabel')
+        self.game_status_label = tk.Label(frame, text="游戏进行中...", 
+                                          font=('Microsoft YaHei UI', 9),
+                                          bg=self.colors['card_bg'], fg=self.colors['text'])
         self.game_status_label.pack(side=tk.RIGHT, padx=10, pady=5)
     
     def next_year(self):
@@ -474,8 +841,9 @@ class ChipSimulatorApp:
                 return
             
             next_tech = TECHNOLOGY_LEVELS[self.game.current_tech_index + 1]
+            cost = self.game.get_upgrade_cost()
             msg = (f"升级到 {next_tech.name} 需要:\n"
-                  f"- 资金: ${next_tech.development_cost:.1f}M\n"
+                  f"- 资金: ${cost:.1f}M\n"
                   f"- 理论水平: >= 40\n"
                   f"- 技术积累: 100%\n\n"
                   f"当前状态:\n"
@@ -520,7 +888,11 @@ class ChipSimulatorApp:
         # 下一代技术信息
         if self.game.current_tech_index < len(TECHNOLOGY_LEVELS) - 1:
             next_tech = TECHNOLOGY_LEVELS[self.game.current_tech_index + 1]
-            self.next_tech_label.config(text=f"{next_tech.name} (需要${next_tech.development_cost:.1f}M)")
+            cost = self.game.get_upgrade_cost()
+            if cost < next_tech.development_cost:
+                self.next_tech_label.config(text=f"{next_tech.name} (折扣价${cost:.1f}M, 原价${next_tech.development_cost:.1f}M)")
+            else:
+                self.next_tech_label.config(text=f"{next_tech.name} (需要${cost:.1f}M)")
         else:
             self.next_tech_label.config(text="已达最高工艺水平！")
         
@@ -594,6 +966,7 @@ class ChipSimulatorApp:
                 "你成功建立了世界一流的微电子学院！\n\n"
                 f"最终统计:\n"
                 f"- 年份: {self.game.year}\n"
+                f"- 主攻芯片: {self.game.chip_type.name if self.game.chip_type else '未选择'}\n"
                 f"- 最终工艺: {self.game.get_current_tech().name}\n"
                 f"- 理论水平: {self.game.theory_level:.1f}\n"
                 f"- 实践能力: {self.game.practical_level:.1f}\n"
@@ -610,6 +983,7 @@ class ChipSimulatorApp:
                 f"{self.game.lose_reason}\n\n"
                 f"最终统计:\n"
                 f"- 年份: {self.game.year}\n"
+                f"- 主攻芯片: {self.game.chip_type.name if self.game.chip_type else '未选择'}\n"
                 f"- 最终工艺: {self.game.get_current_tech().name}\n"
                 f"- 资金: ${self.game.funding:.1f}M\n"
                 f"- 理论水平: {self.game.theory_level:.1f}\n"
@@ -629,22 +1003,14 @@ class ChipSimulatorApp:
     def new_game(self):
         result = messagebox.askyesno("新游戏", "确定要开始新游戏吗？当前进度将丢失。")
         if result:
+            # 清除当前界面
+            for widget in self.root.winfo_children():
+                widget.destroy()
+            
+            # 重新初始化
             self.game = GameState()
-            self.refresh_display()
-            
-            # 重新启用按钮
-            self.next_year_btn.config(state=tk.NORMAL)
-            self.tape_out_btn.config(state=tk.NORMAL)
-            self.upgrade_tech_btn.config(state=tk.NORMAL)
-            self.apply_allocation_btn.config(state=tk.NORMAL)
-            
-            # 重置滑块
-            self.theory_slider_var.set(30)
-            self.practical_slider_var.set(40)
-            self.industry_slider_var.set(30)
-            self.on_slider_change()
-            
-            self.game_status_label.config(text="游戏进行中...")
+            self.create_menu()
+            self.root.after(100, self.show_chip_selection)
     
     def show_help(self):
         help_text = """
@@ -654,6 +1020,13 @@ class ChipSimulatorApp:
 从零开始建设一所微电子学院，在"流片成功率"、"产学研转化"
 与"底层理论突破"之间寻找极限平衡，最终达到2nm工艺，
 并使三项核心指标均达到80以上。
+
+🎮 游戏流程：
+1. 开始新游戏时，选择你的主攻芯片方向
+2. 每年调整资源分配（理论/实践/产业）
+3. 点击"下一年"推进时间
+4. 适时进行流片获取资金和经验
+5. 及时升级技术跟上时代
 
 📊 核心指标：
 1. 底层理论突破 (紫色)
@@ -667,6 +1040,16 @@ class ChipSimulatorApp:
 3. 产学研转化 (绿色)
    - 增加年度收入
    - 高时可能获得企业合作机会
+
+💎 8种芯片类型：
+1. CPU - 均衡型，三项指标均衡增长
+2. GPU - 偏理论，2010年后AI热潮收入大增
+3. FPGA - 偏实践，技术升级成本-15%
+4. MCU - 偏产业，市场广阔收入+15%
+5. AI加速芯片 - 高理论，理论>80时技术进展翻倍
+6. 存储芯片 - 高实践，流片成功率+5%
+7. 通信芯片 - 均衡，国家战略拨款概率+50%
+8. 射频芯片 - 极高实践，声誉增长+20%
 
 ⚖️ 平衡策略：
 - 过度偏向理论：资金可能紧张，缺乏实践经验
@@ -685,6 +1068,7 @@ class ChipSimulatorApp:
 3. 实践很高但理论很低，无法升级技术（工艺断代）
 
 💡 游戏技巧：
+- 选择适合你的芯片类型
 - 早期注重基础，适度投资理论
 - 中期开始流片，但不要忽视理论积累
 - 保持产学研转化以确保稳定收入
@@ -696,9 +1080,14 @@ class ChipSimulatorApp:
     
     def show_about(self):
         about_text = """
-芯片产业生态沙盒模拟 v1.0
+芯片产业生态沙盒模拟 v2.0
 
 一款关于微电子学院建设与芯片产业发展的策略模拟游戏。
+
+新增功能：
+- 8种芯片类型选择，每种有独特特性
+- 改进的GUI界面，修复颜色冲突问题
+- 更丰富的游戏机制和平衡
 
 在游戏中，你需要平衡：
 - 🔬 流片成功率（实践能力）
@@ -719,6 +1108,10 @@ class ChipSimulatorApp:
 
 def main():
     root = tk.Tk()
+    
+    # 设置默认背景色
+    root.configure(bg='#f5f5f5')
+    
     app = ChipSimulatorApp(root)
     root.mainloop()
 
